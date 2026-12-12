@@ -1,0 +1,24 @@
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 本地环境变量
+.env
+.env.*
+!.env.example
+
+# 测试与临时文件
+coverage/
+*.tar.gz
+*.log
+
+# 编辑器 / 系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 智能体工具目录
+.qoder/
+.superpowers/
+.screenshots/

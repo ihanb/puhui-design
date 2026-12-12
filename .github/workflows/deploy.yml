@@ -1,0 +1,120 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# 同一时间只允许一次生产部署，避免两个构建互相覆盖站点目录
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REMOTE_PATH: /var/www/puhui-design
+  ARCHIVE: puhui-design-dist.tar.gz
+  NGINX_CONF: puhui-design.conf
+
+jobs:
+  build:
+    name: 测试与构建
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查与构建
+        run: npm run build
+
+      - name: 单元与组件测试
+        run: npx vitest run
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 3
+
+  deploy:
+    name: 发布到腾讯云
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
+      SSH_USER: ${{ secrets.SSH_USER }}
+      SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+      WEB_PORT: ${{ secrets.WEB_PORT || '8081' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - name: 准备 SSH 与 Nginx 配置
+        run: |
+          set -euo pipefail
+          test -n "$SSH_HOST" && test -n "$SSH_USER" || { echo '缺少 SSH_HOST / SSH_USER'; exit 1; }
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          sed "s/__WEB_PORT__/${WEB_PORT}/g" deploy/nginx-puhui-design.conf > "/tmp/${NGINX_CONF}"
+
+      - name: 打包并上传
+        run: |
+          set -euo pipefail
+          tar -czf "/tmp/${ARCHIVE}" -C dist .
+          scp -i ~/.ssh/deploy_key -P "$SSH_PORT" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "/tmp/${ARCHIVE}" "/tmp/${NGINX_CONF}" "${SSH_USER}@${SSH_HOST}:/tmp/"
+
+      - name: 替换站点并重载 Nginx
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            "${SSH_USER}@${SSH_HOST}" "
+            set -euo pipefail
+            sudo rm -rf '${REMOTE_PATH}.next'
+            sudo mkdir -p '${REMOTE_PATH}.next'
+            sudo tar -xzf '/tmp/${ARCHIVE}' -C '${REMOTE_PATH}.next'
+            sudo rm -rf '${REMOTE_PATH}'
+            sudo mv '${REMOTE_PATH}.next' '${REMOTE_PATH}'
+            sudo chmod -R 755 '${REMOTE_PATH}'
+            sudo mv '/tmp/${NGINX_CONF}' '/etc/nginx/conf.d/${NGINX_CONF}'
+            sudo nginx -t
+            sudo systemctl reload nginx
+          "
+
+      - name: 线上健康检查
+        run: |
+          set -euo pipefail
+          url="http://${SSH_HOST}:${WEB_PORT}/"
+          for attempt in $(seq 1 10); do
+            code=$(curl -fsS -o /dev/null -w '%{http_code}' "$url" || true)
+            if [ "$code" = "200" ]; then
+              echo "站点可访问：$url"
+              echo "### 部署成功 :rocket:" >> "$GITHUB_STEP_SUMMARY"
+              echo "地址：$url" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "第 ${attempt} 次探测返回 ${code:-无响应}，2 秒后重试"
+            sleep 2
+          done
+          echo "站点未返回 200：$url" >&2
+          exit 1
