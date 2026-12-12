@@ -78,3 +78,7 @@ pwsh ./deploy/deploy.ps1 -Server my-server
 # 开发（8082）
 pwsh ./deploy/deploy.ps1 -Server my-server -SiteName puhui-design-dev -WebPort 8082
 ```
+
+### 详细文档
+
+部署原理、流水线逐步说明、日常操作与故障排查见 [docs/devops.md](docs/devops.md)。
