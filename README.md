@@ -28,13 +28,35 @@ deploy/         本地部署脚本与 Nginx 配置模板
 docs/           设计与实施文档
 ```
 
+## 分支与环境
+
+| 分支 | 环境 | 地址 | 服务器目录 | Nginx 配置 |
+| --- | --- | --- | --- | --- |
+| `dev` | 开发联调 | `http://SERVER_IP:8082/` | `/var/www/puhui-design-dev` | `puhui-design-dev.conf` |
+| `main` | 生产 | `http://SERVER_IP:8081/` | `/var/www/puhui-design` | `puhui-design.conf` |
+
+日常流程：
+
+1. 新需求在 `dev` 分支提交，push 后自动部署到 8082，自测/联调都在这里做。
+2. 验证没问题后合并回 `main`，自动部署到 8081 作为正式版本。
+3. 合并建议走 Pull Request，[ci.yml](.github/workflows/ci.yml) 会跑类型检查与测试，绿了再合。
+
+```bash
+git switch dev
+# ...开发与提交...
+git push origin dev        # 自动部署到 8082
+git switch main
+git merge dev              # 或走 PR 合并
+git push origin main       # 自动部署到 8081
+```
+
 ## 部署
 
 线上站点：`http://SERVER_IP:8081/`（腾讯云 Ubuntu + Nginx 静态站点）。
 
 ### 自动部署（GitHub Actions）
 
-推送到 `main` 后，[deploy.yml](.github/workflows/deploy.yml) 会自动跑测试、构建并发布到服务器；PR 由 [ci.yml](.github/workflows/ci.yml) 做门禁。
+推送到 `main` 或 `dev` 后，[deploy.yml](.github/workflows/deploy.yml) 会自动跑测试、构建并按分支发布到对应站点；PR 由 [ci.yml](.github/workflows/ci.yml) 做门禁。
 
 需要在仓库 Settings → Secrets and variables → Actions 配置：
 
@@ -44,10 +66,15 @@ docs/           设计与实施文档
 | `SSH_USER` | 登录用户，如 `ubuntu` |
 | `SSH_KEY` | 部署专用私钥全文（含 `BEGIN` / `END` 行） |
 | `SSH_PORT` | 可选，默认 `22` |
-| `WEB_PORT` | 可选，默认 `8081` |
+
+端口不通过 Secret 配置：`main` 固定 8081、`dev` 固定 8082，避免两个环境互相覆盖。
 
 ### 本地手动部署
 
 ```powershell
+# 生产（8081）
 pwsh ./deploy/deploy.ps1 -Server my-server
+
+# 开发（8082）
+pwsh ./deploy/deploy.ps1 -Server my-server -SiteName puhui-design-dev -WebPort 8082
 ```

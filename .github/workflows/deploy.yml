@@ -4,20 +4,16 @@ on:
   push:
     branches:
       - main
+      - dev
   workflow_dispatch:
 
-# 同一时间只允许一次生产部署，避免两个构建互相覆盖站点目录
+# 按分支串行：main 与 dev 互不影响，但同一分支同时只跑一次
 concurrency:
-  group: production-deploy
+  group: deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
   contents: read
-
-env:
-  REMOTE_PATH: /var/www/puhui-design
-  ARCHIVE: puhui-design-dist.tar.gz
-  NGINX_CONF: puhui-design.conf
 
 jobs:
   build:
@@ -50,12 +46,11 @@ jobs:
     name: 发布到腾讯云
     needs: build
     runs-on: ubuntu-latest
-    environment: production
+    environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     env:
       SSH_HOST: ${{ secrets.SSH_HOST }}
       SSH_USER: ${{ secrets.SSH_USER }}
       SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
-      WEB_PORT: ${{ secrets.WEB_PORT || '8081' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +58,26 @@ jobs:
         with:
           name: dist
           path: dist
+
+      # main 与 dev 使用独立的站点目录、端口和 Nginx 配置文件，互不覆盖
+      - name: 选择部署目标
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_NAME}" = "dev" ]; then
+            site=puhui-design-dev
+            port=8082
+          else
+            site=puhui-design
+            port=8081
+          fi
+          {
+            echo "SITE_NAME=$site"
+            echo "REMOTE_PATH=/var/www/$site"
+            echo "WEB_PORT=$port"
+            echo "ARCHIVE=$site-dist.tar.gz"
+            echo "NGINX_CONF=$site.conf"
+          } >> "$GITHUB_ENV"
+          echo "部署目标：$site（端口 $port）" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 准备 SSH 与 Nginx 配置
         env:
@@ -75,7 +90,8 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          sed "s/__WEB_PORT__/${WEB_PORT}/g" deploy/nginx-puhui-design.conf > "/tmp/${NGINX_CONF}"
+          sed -e "s|__WEB_PORT__|${WEB_PORT}|g" -e "s|__SITE_ROOT__|${REMOTE_PATH}|g" \
+            deploy/nginx-puhui-design.conf > "/tmp/${NGINX_CONF}"
 
       - name: 打包并上传
         run: |
@@ -111,7 +127,7 @@ jobs:
             code=$(curl -fsS -o /dev/null -w '%{http_code}' "$url" || true)
             if [ "$code" = "200" ]; then
               echo "站点可访问：$url"
-              echo "### 部署成功 :rocket:" >> "$GITHUB_STEP_SUMMARY"
+              echo "### 部署成功：${SITE_NAME} :rocket:" >> "$GITHUB_STEP_SUMMARY"
               echo "地址：$url" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -119,4 +135,5 @@ jobs:
             sleep 2
           done
           echo "站点未返回 200：$url" >&2
+          echo "若为 dev 站点，请确认腾讯云安全组与服务器防火墙已放行 ${WEB_PORT}" >&2
           exit 1
