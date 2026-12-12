@@ -31,8 +31,7 @@ function renderHeader(projectName = '幼儿园活动场方案') {
   return { ...render(<Header {...props} />), props }
 }
 
-describe('Header project title', () => {
-  it('commits a custom project title on blur', () => {
+describe('Header project title', () => {  it('commits a custom project title on blur', () => {
     const { getByLabelText, props } = renderHeader()
 
     fireEvent.change(getByLabelText('项目名称'), { target: { value: ' 阳光幼儿园 A 区 ' } })
@@ -75,5 +74,13 @@ describe('Header project switcher', () => {
 
     fireEvent.click(getByRole('button', { name: /导入方案集/ }))
     expect(props.onImportSuite).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Header brand', () => {
+  it('shows the last commit stamp next to the brand', () => {
+    const { getByTitle } = renderHeader()
+
+    expect(getByTitle('当前线上版本对应的推送时间').textContent).toMatch(/^\d{12}$/)
   })
 })

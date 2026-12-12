@@ -16,6 +16,7 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react'
+import { buildStamp } from '../buildStamp'
 
 type HeaderProps = {
   projectName: string
@@ -94,7 +95,7 @@ export default function Header({
         </div>
         <div className="brand-copy">
           <strong>铺绘</strong>
-          <small>悬浮地板设计台</small>
+          <small title="当前线上版本对应的推送时间">{buildStamp()}</small>
         </div>
       </div>
 
