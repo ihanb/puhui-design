@@ -65,12 +65,14 @@ jobs:
           path: dist
 
       - name: 准备 SSH 与 Nginx 配置
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
         run: |
           set -euo pipefail
-          test -n "$SSH_HOST" && test -n "$SSH_USER" || { echo '缺少 SSH_HOST / SSH_USER'; exit 1; }
+          test -n "$SSH_HOST" && test -n "$SSH_USER" && test -n "$SSH_KEY" || { echo '缺少 SSH_HOST / SSH_USER / SSH_KEY'; exit 1; }
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "${{ secrets.SSH_KEY }}" > ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
           sed "s/__WEB_PORT__/${WEB_PORT}/g" deploy/nginx-puhui-design.conf > "/tmp/${NGINX_CONF}"
