@@ -1,0 +1,25 @@
+name: build
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+jobs:
+  build:
+    # 对应 runner 标签 windows:host，作业直接跑在 Windows 主机上
+    runs-on: windows
+    steps:
+      - name: 环境信息
+        run: |
+          node -v
+          npm -v
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查与构建
+        run: npm run build
+
+      - name: 单元测试
+        run: npx vitest run
