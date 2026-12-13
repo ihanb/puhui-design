@@ -48,7 +48,8 @@ if ($LASTEXITCODE -ne 0) { throw '打包 dist 失败' }
 
 Write-Host "[3/5] 生成 $SiteName 站点的 Nginx 配置（端口 $WebPort）"
 $conf = Join-Path $env:TEMP $confName
-$template = Get-Content (Join-Path $PSScriptRoot 'nginx-puhui-design.conf') -Raw
+# Windows 检出的文件是 CRLF，统一换成 LF 再发到服务器
+$template = (Get-Content (Join-Path $PSScriptRoot 'nginx-puhui-design.conf') -Raw).Replace("`r`n", "`n")
 $template.Replace('__WEB_PORT__', "$WebPort").Replace('__SITE_ROOT__', $RemotePath) |
   Set-Content $conf -Encoding utf8 -NoNewline
 
@@ -70,6 +71,8 @@ sudo mv /tmp/$confName /etc/nginx/conf.d/$confName
 sudo nginx -t
 sudo systemctl reload nginx
 "@
+# 远程执行的是 bash：CRLF 会让每行结尾变成参数的一部分，必须转成 LF
+$remoteScript = $remoteScript.Replace("`r`n", "`n")
 ssh @sshArgs $remoteScript
 if ($LASTEXITCODE -ne 0) { throw '服务器端执行失败，请查看上方 nginx 报错' }
 
