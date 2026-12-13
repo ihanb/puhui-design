@@ -1,13 +1,18 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { bootstrapStorage, clearSnapshot, readSnapshot, writeSnapshot } from '../domain/storage'
 import { createDefaultProject, type Tile } from '../types'
 import { useProject } from './useProject'
+
 const storageKey = 'floor-canvas-projects-v1'
 const legacyStorageKey = 'floor-canvas-project-v1'
 const sampleTile: Tile = { id: 'tile-1', col: 0, row: 0, colorId: 'green' }
 
 describe('useProject', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear()
+    await clearSnapshot()
+    // 清掉预读缓存，避免上一个用例的磁盘数据影响下一个
+    await bootstrapStorage()
   })
 
   afterEach(() => {
@@ -32,15 +37,28 @@ describe('useProject', () => {
     expect(result.current.project.colors[0]).toMatchObject({ name: '草绿', hex: '#34D399' })
   })
 
-  it('debounces autosave to the v2 key', () => {
-    vi.useFakeTimers()
+  it('persists projects into IndexedDB after a short debounce', async () => {
     const { result } = renderHook(() => useProject())
     act(() => result.current.setTiles([sampleTile]))
     expect(result.current.saveState).toBe('saving')
+
+    await waitFor(() => expect(result.current.saveState).toBe('saved'))
+    const snapshot = await readSnapshot()
+    expect(snapshot?.projects[0].tiles.map((tile) => tile.id)).toEqual(['tile-1'])
     expect(localStorage.getItem(storageKey)).toBeNull()
-    act(() => vi.advanceTimersByTime(450))
-    expect(result.current.saveState).toBe('saved')
-    expect(localStorage.getItem(storageKey)).toContain('tile-1')
+  })
+
+  it('restores projects saved in IndexedDB on first render', async () => {
+    const saved = createDefaultProject('磁盘方案')
+    await writeSnapshot({
+      activeId: saved.id,
+      projects: [saved],
+      savedAt: new Date().toISOString(),
+    })
+    await bootstrapStorage()
+
+    const { result } = renderHook(() => useProject())
+    expect(result.current.project.name).toBe('磁盘方案')
   })
 
   it('restores every saved project and the active one on first render', () => {
@@ -144,8 +162,7 @@ describe('useProject', () => {
     expect(result.current.project.tiles).toEqual([])
   })
 
-  it('pauses autosave for legacy data and migrates only after confirmation', () => {
-    vi.useFakeTimers()
+  it('pauses autosave for legacy data and migrates only after confirmation', async () => {
     const legacy = {
       ...createDefaultProject('旧方案'),
       version: 1,
@@ -165,16 +182,19 @@ describe('useProject', () => {
     localStorage.setItem(legacyStorageKey, JSON.stringify(legacy))
     const { result } = renderHook(() => useProject())
     expect(result.current.legacyProject?.name).toBe('旧方案')
-    act(() => vi.advanceTimersByTime(450))
-    expect(localStorage.getItem(storageKey)).toBeNull()
+
+    // 等一个防抖周期，确认没有把空方案写进 IndexedDB
+    await new Promise((resolve) => window.setTimeout(resolve, 600))
+    expect(await readSnapshot()).toBeNull()
     expect(localStorage.getItem(legacyStorageKey)).not.toBeNull()
 
     act(() => result.current.migrateProject(50))
-    act(() => vi.advanceTimersByTime(450))
+    await waitFor(async () => expect(await readSnapshot()).not.toBeNull())
     expect(result.current.legacyProject).toBeNull()
     expect(result.current.project.version).toBe(2)
     expect(result.current.project.settings.tileSizeCm).toBe(50)
     expect(localStorage.getItem(legacyStorageKey)).toBeNull()
-    expect(localStorage.getItem(storageKey)).toContain('"version": 2')
+    const snapshot = await readSnapshot()
+    expect(snapshot?.projects[0].settings.tileSizeCm).toBe(50)
   })
 })

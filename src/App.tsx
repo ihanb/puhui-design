@@ -35,6 +35,10 @@ const toolLabels: Record<Tool, string> = {
   pan: '平移画布',
 }
 
+/** 上一次导出方案集的时间，用于提醒定期备份 */
+const EXPORT_MARK_KEY = 'puhui-design:last-export'
+const EXPORT_REMIND_DAYS = 7
+
 export default function App() {
   const {
     project,
@@ -42,6 +46,7 @@ export default function App() {
     activeId,
     legacyProject,
     saveState,
+    storageWarning,
     canUndo,
     canRedo,
     setTiles,
@@ -87,6 +92,24 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(''), 2800)
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  // 存储接近配额上限时提醒导出，每个会话只提示一次
+  const warnedRef = useRef(false)
+  useEffect(() => {
+    if (!storageWarning || warnedRef.current) return
+    warnedRef.current = true
+    notify('本地存储接近上限，建议「导出全部」备份方案')
+  }, [storageWarning, notify])
+
+  // 距离上次导出备份超过 7 天时提醒一次
+  useEffect(() => {
+    const mark = localStorage.getItem(EXPORT_MARK_KEY)
+    if (!mark) return
+    const days = (Date.now() - new Date(mark).getTime()) / 86_400_000
+    if (Number.isFinite(days) && days >= EXPORT_REMIND_DAYS) {
+      notify(`已 ${Math.floor(days)} 天没有导出备份，建议「导出全部」保存到本地`)
+    }
+  }, [notify])
 
   useEffect(() => {
     if (!project.colors.some((color) => color.id === selectedColorId)) {
@@ -307,6 +330,7 @@ export default function App() {
   const handleExportSuite = () => {
     if (!canExport()) return
     exportProjectCollectionJson(projects)
+    localStorage.setItem(EXPORT_MARK_KEY, new Date().toISOString())
     notify(`已导出 ${projects.length} 个方案`)
   }
 

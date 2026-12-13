@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { alignVenue } from '../domain/venue'
 import { isInside } from '../domain/tiles'
 import { LegacyProjectError, parseProjectJson } from '../domain/export'
 import { migrateLegacyProject, type LegacyProject } from '../domain/migration'
+import { preloadedSnapshot, storageUsage, writeSnapshot } from '../domain/storage'
 import {
   createDefaultProject,
   createId,
@@ -13,11 +14,13 @@ import {
   type TileSizeCm,
 } from '../types'
 
-/** 多项目集合：一次保存当前激活项目与全部方案 */
+/** 早期版本的多项目键：仅用于首次升级时把数据搬进 IndexedDB */
 const STORAGE_KEY = 'floor-canvas-projects-v1'
 /** 早期的单项目键，首次升级时自动并入项目列表 */
 const SINGLE_PROJECT_KEY = 'floor-canvas-project-v2'
 const LEGACY_STORAGE_KEY = 'floor-canvas-project-v1'
+/** 多标签页同步通道 */
+const CHANNEL_NAME = 'puhui-design-projects'
 const HISTORY_LIMIT = 80
 
 type ProjectState = {
@@ -68,14 +71,23 @@ function parseProjectList(raw: string): ProjectState | null {
 }
 
 function loadProjects(): LoadResult {
-  // 1. 多项目数据
+  // 1. IndexedDB（主存储，容量远大于 localStorage，由 main.tsx 在挂载前预读）
+  const snapshot = preloadedSnapshot()
+  if (snapshot) {
+    const state = parseProjectList(
+      JSON.stringify({ activeId: snapshot.activeId, projects: snapshot.projects }),
+    )
+    if (state) return { state, legacyProject: null }
+  }
+
+  // 2. 早期 localStorage 多项目数据：首次升级时搬进 IndexedDB
   const multiRaw = localStorage.getItem(STORAGE_KEY)
   if (multiRaw) {
     const state = parseProjectList(multiRaw)
     if (state) return { state, legacyProject: null }
   }
 
-  // 2. 旧的单项目数据自动并入列表（成为第一个方案）
+  // 3. 旧的单项目数据自动并入列表（成为第一个方案）
   const singleRaw = localStorage.getItem(SINGLE_PROJECT_KEY)
   if (singleRaw) {
     try {
@@ -103,6 +115,11 @@ export function useProject() {
   const [state, setState] = useState<ProjectState>(initial.state)
   const [legacyProject, setLegacyProject] = useState<LegacyProject | null>(initial.legacyProject)
   const [saveState, setSaveState] = useState<SaveState>('saved')
+  /** 本地存储接近配额上限，需要提示用户导出备份 */
+  const [storageWarning, setStorageWarning] = useState(false)
+  const channelRef = useRef<BroadcastChannel | null>(null)
+  /** 数据来自其它标签页时跳过回写，避免两个标签页互相触发 */
+  const skipPersistRef = useRef(false)
 
   const project = activeOf(state)
 
@@ -262,23 +279,53 @@ export function useProject() {
     })
   }, [])
 
+  // 多标签页同步：别的标签页保存后，这里直接采用它的版本，避免后写覆盖先写
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel(CHANNEL_NAME)
+    channelRef.current = channel
+    channel.onmessage = (event: MessageEvent<{ activeId: string; projects: DesignProject[] }>) => {
+      const incoming = event.data
+      if (!incoming || !Array.isArray(incoming.projects) || incoming.projects.length === 0) return
+      skipPersistRef.current = true
+      setState({
+        projects: incoming.projects,
+        activeId: incoming.activeId,
+        past: [],
+        future: [],
+      })
+    }
+    return () => {
+      channel.close()
+      channelRef.current = null
+    }
+  }, [])
+
   useEffect(() => {
     // 旧项目未确认迁移前不写盘，避免覆盖用户原有数据。
     if (legacyProject) return
+    // 刚同步过来的数据不必再写回，否则两个标签页会来回触发
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false
+      return
+    }
     setSaveState('saving')
     const timer = window.setTimeout(() => {
-      try {
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({ activeId: state.activeId, projects: state.projects }, null, 2),
-        )
-        // 迁移完成后清理旧的单项目键，避免下次又被当成新数据
-        localStorage.removeItem(SINGLE_PROJECT_KEY)
-        localStorage.removeItem(LEGACY_STORAGE_KEY)
-        setSaveState('saved')
-      } catch {
-        setSaveState('error')
-      }
+      writeSnapshot({
+        activeId: state.activeId,
+        projects: state.projects,
+        savedAt: new Date().toISOString(),
+      })
+        .then(async () => {
+          // 数据已经进 IndexedDB，清掉旧的 localStorage 键，避免下次又被当成新数据
+          localStorage.removeItem(SINGLE_PROJECT_KEY)
+          localStorage.removeItem(LEGACY_STORAGE_KEY)
+          setSaveState('saved')
+          channelRef.current?.postMessage({ activeId: state.activeId, projects: state.projects })
+          const usage = await storageUsage()
+          if (usage && usage.usage / usage.quota > 0.8) setStorageWarning(true)
+        })
+        .catch(() => setSaveState('error'))
     }, 400)
     return () => window.clearTimeout(timer)
   }, [state.projects, state.activeId, legacyProject])
@@ -289,6 +336,7 @@ export function useProject() {
     activeId: state.activeId,
     legacyProject,
     saveState,
+    storageWarning,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,
     setTiles,
