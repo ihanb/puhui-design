@@ -13,6 +13,8 @@ permissions:
 jobs:
   verify:
     name: 类型检查 / 测试 / 构建
+    # 仅在 GitHub 上执行；Gitea Actions 也会读取 .github/workflows，这里主动跳过
+    if: ${{ github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

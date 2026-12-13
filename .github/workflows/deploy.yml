@@ -18,6 +18,8 @@ permissions:
 jobs:
   build:
     name: 测试与构建
+    # 仅在 GitHub 上执行；Gitea Actions 也会读取 .github/workflows，这里主动跳过
+    if: ${{ github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +47,7 @@ jobs:
   deploy:
     name: 发布到腾讯云
     needs: build
+    if: ${{ github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     environment: ${{ github.ref_name == 'main' && 'production' || 'development' }}
     env:
