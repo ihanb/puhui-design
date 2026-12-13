@@ -10,16 +10,35 @@ jobs:
     # 对应 runner 标签 windows:host，作业直接跑在 Windows 主机上
     runs-on: windows
     steps:
+      - name: 拉取源码
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:TEMP 'src.zip'
+          $dir = Join-Path $env:TEMP ('src-' + $env:GITHUB_SHA.Substring(0,7))
+          $url = "https://SERVER_IP:8083/api/v1/repos/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
+          curl.exe -sSL -H "Authorization: token $env:GITHUB_TOKEN" -o $zip $url
+          if (-not (Test-Path $zip)) { throw 'download failed' }
+          Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+          Expand-Archive $zip -DestinationPath $dir -Force
+          $inner = Get-ChildItem $dir -Directory | Select-Object -First 1
+          Copy-Item -Path (Join-Path $inner.FullName '*') -Destination . -Recurse -Force
+          Get-ChildItem | Select-Object -First 10 -ExpandProperty Name
+
       - name: 环境信息
+        shell: powershell
         run: |
           node -v
           npm -v
 
       - name: 安装依赖
+        shell: powershell
         run: npm ci
 
       - name: 类型检查与构建
+        shell: powershell
         run: npm run build
 
       - name: 单元测试
+        shell: powershell
         run: npx vitest run
