@@ -12,18 +12,26 @@ jobs:
     steps:
       - name: 拉取源码
         shell: powershell
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $repo = $env:GITHUB_REPOSITORY
+          if (-not $repo) { $repo = 'hanbin/puhui-design' }
+          $sha = $env:GITHUB_SHA
+          if (-not $sha) { $sha = 'dev' }
+          Write-Output "repo=$repo sha=$sha token_len=$($env:TOKEN.Length)"
+          $url = "https://SERVER_IP:8083/api/v1/repos/$repo/archive/$sha.zip"
           $zip = Join-Path $env:TEMP 'src.zip'
-          $dir = Join-Path $env:TEMP ('src-' + $env:GITHUB_SHA.Substring(0,7))
-          $url = "https://SERVER_IP:8083/api/v1/repos/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
-          curl.exe -sSL -H "Authorization: token $env:GITHUB_TOKEN" -o $zip $url
-          if (-not (Test-Path $zip)) { throw 'download failed' }
+          curl.exe -fsSL -H "Authorization: token $($env:TOKEN)" -o $zip $url
+          if ($LASTEXITCODE -ne 0) { throw "download failed, curl exit $LASTEXITCODE" }
+          Write-Output "zip_size=$((Get-Item $zip).Length)"
+          $dir = Join-Path $env:TEMP 'src-unzip'
           Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
           Expand-Archive $zip -DestinationPath $dir -Force
           $inner = Get-ChildItem $dir -Directory | Select-Object -First 1
           Copy-Item -Path (Join-Path $inner.FullName '*') -Destination . -Recurse -Force
-          Get-ChildItem | Select-Object -First 10 -ExpandProperty Name
+          Get-ChildItem | Select-Object -First 12 -ExpandProperty Name
 
       - name: 环境信息
         shell: powershell
