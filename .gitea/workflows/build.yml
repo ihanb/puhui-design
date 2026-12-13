@@ -20,8 +20,10 @@ jobs:
           if (-not $repo) { $repo = 'hanbin/puhui-design' }
           $sha = $env:GITHUB_SHA
           if (-not $sha) { $sha = 'dev' }
-          Write-Output "repo=$repo sha=$sha token_len=$($env:TOKEN.Length)"
-          $url = "https://SERVER_IP:8083/api/v1/repos/$repo/archive/$sha.zip"
+          $base = $env:GITHUB_SERVER_URL
+          if (-not $base) { $base = 'http://127.0.0.1:3000' }
+          Write-Output "repo=$repo sha=$sha base=$base token_len=$($env:TOKEN.Length)"
+          $url = "$base/api/v1/repos/$repo/archive/$sha.zip"
           $zip = Join-Path $env:TEMP 'src.zip'
           curl.exe -fsSL -H "Authorization: token $($env:TOKEN)" -o $zip $url
           if ($LASTEXITCODE -ne 0) { throw "download failed, curl exit $LASTEXITCODE" }
