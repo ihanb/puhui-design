@@ -1,9 +1,9 @@
 # 铺绘（puhui-design）· 腾讯云服务器部署脚本（Windows PowerShell 7）
 # 部署方式：独立 Nginx 站点，每个环境一份站点目录与端口
 # 用法：
-#   pwsh ./deploy/deploy.ps1 -Server my-server                                  # main：8081
-#   pwsh ./deploy/deploy.ps1 -Server my-server -SiteName puhui-design-dev -WebPort 8082   # dev：8082
-#   pwsh ./deploy/deploy.ps1 -Server SERVER_IP -User USERNAME -WebPort 8081
+#   pwsh ./deploy/deploy.ps1 -Server <SSH别名>                                  # main：8081
+#   pwsh ./deploy/deploy.ps1 -Server <SSH别名> -SiteName puhui-design-dev -WebPort 8082   # dev：8082
+#   pwsh ./deploy/deploy.ps1 -Server <服务器IP> -User <登录用户> -WebPort 8081
 # 前置条件：
 #   1. 本机已安装 Node.js、npm，并执行过 npm install
 #   2. 本机 OpenSSH 可用（Windows 10/11 自带 ssh、scp）

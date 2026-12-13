@@ -14,7 +14,7 @@
 | 项 | dev 环境 | 生产环境 |
 | --- | --- | --- |
 | 分支 | `dev` | `main` |
-| 访问地址 | `http://SERVER_IP:8082/` | `http://SERVER_IP:8081/` |
+| 访问地址 | `http://<服务器IP>:8082/` | `http://<服务器IP>:8081/` |
 | 服务器目录 | `/var/www/puhui-design-dev` | `/var/www/puhui-design` |
 | Nginx 配置 | `/etc/nginx/conf.d/puhui-design-dev.conf` | `/etc/nginx/conf.d/puhui-design.conf` |
 | 上传归档 | `puhui-design-dev-dist.tar.gz` | `puhui-design-dist.tar.gz` |
@@ -152,7 +152,7 @@ sudo systemctl reload nginx
 
 | Secret | 必填 | 说明 |
 | --- | --- | --- |
-| `SSH_HOST` | ✅ | 服务器地址，如 `SERVER_IP` |
+| `SSH_HOST` | ✅ | 服务器地址，如 `203.0.113.10` |
 | `SSH_USER` | ✅ | 登录用户，如 `ubuntu` |
 | `SSH_KEY` | ✅ | 部署私钥全文（含 `BEGIN` / `END` 行） |
 | `SSH_PORT` | 可选 | 默认 `22` |
@@ -184,7 +184,7 @@ ssh-keygen -t ed25519 -f ~/.ssh/puhui_deploy -N '' -C 'github-actions@puhui-desi
 ```bash
 git switch dev
 # 开发、提交
-git push origin dev        # 自动部署到 http://SERVER_IP:8082/
+git push origin dev        # 自动部署到 dev 站点（8082）
 ```
 
 在 8082 上自测、给同事或客户验收，确认无误后合并。
@@ -194,7 +194,7 @@ git push origin dev        # 自动部署到 http://SERVER_IP:8082/
 ```bash
 git switch main
 git merge dev              # 或走 PR 合并
-git push origin main       # 自动部署到 http://SERVER_IP:8081/
+git push origin main       # 自动部署到生产站点（8081）
 ```
 
 合并分析：
@@ -217,10 +217,10 @@ GitHub → Actions → 选择 `Deploy` 或 `CI` → Run workflow，选择分支�
 
 ```powershell
 # 生产（8081）
-pwsh ./deploy/deploy.ps1 -Server my-server
+pwsh ./deploy/deploy.ps1 -Server <SSH别名或IP>
 
 # 开发（8082）
-pwsh ./deploy/deploy.ps1 -Server my-server -SiteName puhui-design-dev -WebPort 8082
+pwsh ./deploy/deploy.ps1 -Server <SSH别名或IP> -SiteName puhui-design-dev -WebPort 8082
 ```
 
 `deploy.ps1` 参数：

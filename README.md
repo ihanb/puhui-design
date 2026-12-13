@@ -32,8 +32,8 @@ docs/           设计与实施文档
 
 | 分支 | 环境 | 地址 | 服务器目录 | Nginx 配置 |
 | --- | --- | --- | --- | --- |
-| `dev` | 开发联调 | `http://SERVER_IP:8082/` | `/var/www/puhui-design-dev` | `puhui-design-dev.conf` |
-| `main` | 生产 | `http://SERVER_IP:8081/` | `/var/www/puhui-design` | `puhui-design.conf` |
+| `dev` | 开发联调 | `http://<服务器IP>:8082/` | `/var/www/puhui-design-dev` | `puhui-design-dev.conf` |
+| `main` | 生产 | `http://<服务器IP>:8081/` | `/var/www/puhui-design` | `puhui-design.conf` |
 
 日常流程：
 
@@ -52,7 +52,7 @@ git push origin main       # 自动部署到 8081
 
 ## 部署
 
-线上站点：`http://SERVER_IP:8081/`（腾讯云 Ubuntu + Nginx 静态站点）。
+线上站点：`http://<服务器IP>:8081/`（Ubuntu + Nginx 静态站点，服务器地址见 `SSH_HOST`）。
 
 ### 自动部署（GitHub Actions）
 
@@ -62,7 +62,7 @@ git push origin main       # 自动部署到 8081
 
 | Secret | 说明 |
 | --- | --- |
-| `SSH_HOST` | 服务器地址，如 `SERVER_IP` |
+| `SSH_HOST` | 服务器地址，如 `203.0.113.10` |
 | `SSH_USER` | 登录用户，如 `ubuntu` |
 | `SSH_KEY` | 部署专用私钥全文（含 `BEGIN` / `END` 行） |
 | `SSH_PORT` | 可选，默认 `22` |
@@ -73,10 +73,10 @@ git push origin main       # 自动部署到 8081
 
 ```powershell
 # 生产（8081）
-pwsh ./deploy/deploy.ps1 -Server my-server
+pwsh ./deploy/deploy.ps1 -Server <SSH别名或IP>
 
 # 开发（8082）
-pwsh ./deploy/deploy.ps1 -Server my-server -SiteName puhui-design-dev -WebPort 8082
+pwsh ./deploy/deploy.ps1 -Server <SSH别名或IP> -SiteName puhui-design-dev -WebPort 8082
 ```
 
 ### 详细文档
